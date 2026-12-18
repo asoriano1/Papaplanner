@@ -16,7 +16,7 @@ class El{
  addEventListener(e,fn){this.events[e]=fn}
  scrollIntoView(){}
 }
-function get(id){return els[id]??=new El(id==='jump'?'select':'div')}
+function get(id){return els[id]??=new El(['jump','compactEnd'].includes(id)?'select':'div')}
 get('paint').value='cycle';
 const ctx=vm.createContext({document:{getElementById:get,createElement:t=>new El(t),createDocumentFragment:()=>new El('fragment')},localStorage:{getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v},confirm:()=>true,console,Date,JSON});
 
@@ -44,3 +44,17 @@ get('scenarioName').value='Prueba';get('save').onclick();
 assert.equal(JSON.parse(data['papaplanner-weekly-v1']).saved[0].state.lact[0].manual,15);
 assert.match(run('csv(state)'),/Lactancia ella/);
 console.log('PASS mock DOM: default mother, controls, dates, lactation row, vacation exclusion, independent modes, weekly edit, persistence, CSV.');
+
+assert.equal(run('compactMonths(state,0).length'),1);
+
+assert.equal(get('compactEnd').options.length,13);
+assert.equal(run('compactMonths(state,Number($("compactEnd").value)).length'),10);
+assert.match(get('compactFigure').innerHTML,/Sep 2027/);
+assert.match(get('compactFigure').innerHTML,/2027-01-22 · Ella · Permiso 100 % · Sant Vicent Màrtir/);
+assert.equal(run('compactModel(state)[0].days[0].states[0]'),null);
+assert.equal(run('compactModel(state).flatMap(m=>m.days).filter(d=>d.states[0]==="lact").length'),15);
+assert.equal(run('compactModel(state).flatMap(m=>m.days).filter(d=>d.states[1]==="half").length'),7);
+let short=get('compactEnd').options[2].value;get('compactEnd').value=short;get('compactEnd').events.change();
+assert.equal(run('compactMonths(state,Number($("compactEnd").value)).length'),3);
+assert.doesNotMatch(get('compactFigure').innerHTML,/Sep 2027/);
+console.log('PASS compact view: month ranges, day-level mapping, holidays, partial permission, lactation, dynamic refresh and SVG generation');
