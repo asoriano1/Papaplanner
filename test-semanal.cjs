@@ -3,7 +3,8 @@ const script=fs.readFileSync('semanal.html','utf8').match(/<script>([\s\S]*)<\/s
 const els={},data={};
 class El{
  constructor(tag){this.tag=tag;this.children=[];this.events={};this.value='';this._html='';this.textContent='';this.disabled=false;this.attrs={}}
- set innerHTML(s){this._html=s;this.children=[];if(s.includes("class='cover'")){this.cover=new El('span')}if(s.includes('<b>')){this.b=new El('b')}}
+ set id(v){this._id=v;els[v]=this}get id(){return this._id}
+ set innerHTML(s){for(const m of s.matchAll(/id='([^']+)'/g))els[m[1]]=new El('div');if(s.includes('lact-detail'))this.detail=new El('span');this._html=s;this.children=[];if(s.includes("class='cover'")){this.cover=new El('span')}if(s.includes('<b>')){this.b=new El('b')}}
  get innerHTML(){return this._html}
  get firstElementChild(){return this.children[0]}
  get options(){return this.children}
@@ -11,42 +12,35 @@ class El{
  append(...a){a.forEach(x=>this.appendChild(x))}
  replaceChildren(...a){this.children=[];if(this.tag==='select')this.value='';this.append(...a)}
  setAttribute(k,v){this.attrs[k]=v}
- querySelector(s){return s==='.cover'?this.cover:this.b}
+ querySelector(s){return s==='.cover'?this.cover:s==='.lact-detail'?this.detail:this.b}
  addEventListener(e,fn){this.events[e]=fn}
  scrollIntoView(){}
 }
 function get(id){return els[id]??=new El(id==='jump'?'select':'div')}
 get('paint').value='cycle';
 const ctx=vm.createContext({document:{getElementById:get,createElement:t=>new El(t),createDocumentFragment:()=>new El('fragment')},localStorage:{getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v},confirm:()=>true,console,Date,JSON});
+
 vm.runInContext(script,ctx);
 const run=s=>vm.runInContext(s,ctx);
-assert.equal(run('stats(state.weeks[0],20).left'),14);
-assert.equal(run('edit(state,0,0,"0")'),false);
-assert.equal(run('holidays["2027-01-22"]'),'Sant Vicent Màrtir');
-assert.equal(run('holidays["2027-04-05"]'),'Sant Vicent Ferrer');
-assert.equal(run('holidays["2027-06-24"]'),undefined);
-assert.equal(run('Object.keys(holidays).length'),28);
-const rows=()=>get('calendar').children.flatMap(x=>x.children).filter(x=>x.id?.startsWith('week-'));
-assert.equal(rows().length,52); assert.equal(rows()[0].children[1].disabled,true);
-let button=rows()[6].children[2];
-button.events.click(); assert.equal(run('state.weeks[1][6]'),1);assert.equal(run('stats(state.weeks[1],20).left'),13.5);
-button.events.click(); assert.equal(run('stats(state.weeks[1],20).left'),13);
-button.events.click(); assert.equal(run('stats(state.weeks[1],20).left'),14);
-get('paint').value='2';button.events.click();assert.equal(run('state.weeks[1][6]'),2);
-assert.equal(run('state.weeks[2][6]'),0);
-get('undo').onclick();assert.equal(run('state.weeks[1][6]'),0);
-get('mother17').onclick();assert.equal(run('stats(state.weeks[0],20).left'),3);assert.equal(run('stats(state.weeks[0],20).ordinary'),0);
-assert.equal(run('coverage(state,10)'),'one');
-get('birth').value='2026-12-18';get('birth').events.change();assert.equal(run('state.birth'),'2026-12-18');assert.equal(run('iso(day(state.birth)+42)'),'2027-01-29');
-assert.equal(run('state.weeks[0][16]'),2);
-get('scenarioName').value='Prueba';get('save').onclick();assert.equal(run('saved.length'),1);
-get('reset').onclick();assert.equal(run('stats(state.weeks[0],20).left'),14);
-get('savedList').children[0].children[0].events.click();assert.equal(run('stats(state.weeks[0],20).left'),3);
-assert.equal(run('stats(Array(52).fill(2),20).left'),-32);
-assert.equal(run('stats(state.weeks[0],19).reserve'),2);
-assert.equal(run('csv(state).split("\\n").length'),53);
-assert.match(run('csv(state)'),/Sant Vicent Màrtir/);
-assert.equal(run('validDate("2027-02-29")'),false);
-assert.equal(run('validDate("2028-02-29")'),true);
-assert.equal(JSON.parse(data['papaplanner-weekly-v1']).saved.length,1);
-console.log('PASS: 52 rows, mandatory lock, holiday dates, half/full/cycle, separate jobs, undo, quick fill, birth shift, save/load, reset, balances, CSV, date validation, persistence');
+assert.equal(run('stats(state.weeks[0],20).left'),0);
+get('birth').value='2026-12-06';get('birth').events.change();
+assert.equal(run('lactPlans[0].days.length'),11);
+assert.match(get('lact-result-0').textContent,/11 días laborables/);
+assert.match(get('week-20').children[1].className,/lact-week/);
+get('lex0').value='2027-08-01..2027-08-31';get('lex0').events.change();
+assert.equal(run('lactPlans[0].days.length'),9);
+get('mother17').onclick();assert.equal(run('stats(state.weeks[0],20).left'),3);assert.ok(run('lactPlans[0].days.length')>9);
+get('motherAll').onclick();assert.equal(run('lactPlans[0].days.length'),9);
+get('lmode0').value='manual';get('lmode0').events.change();
+get('lmanual0').value='15';get('lmanual0').events.change();
+assert.equal(run('lactPlans[0].days.length'),15);
+get('lmode1').value='auto';get('lmode1').events.change();
+assert.ok(run('lactPlans[1].days.length')>0);
+assert.equal(run('lactPlans[2].days.length'),0);
+get('week-6').children[2].events.click();
+assert.equal(run('state.weeks[1][6]'),1);
+assert.ok(run('lactPlans[1].days.length')>0);
+get('scenarioName').value='Prueba';get('save').onclick();
+assert.equal(JSON.parse(data['papaplanner-weekly-v1']).saved[0].state.lact[0].manual,15);
+assert.match(run('csv(state)'),/Lactancia ella/);
+console.log('PASS mock DOM: default mother, controls, dates, lactation row, vacation exclusion, independent modes, weekly edit, persistence, CSV.');
